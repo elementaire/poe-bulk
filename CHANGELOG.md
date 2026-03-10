@@ -1,6 +1,11 @@
 POE Bulk CHANGELOG
 ==================
 
+1.4.2 - 2026-03-10
+------------------
+
+- Fix: ensure jQuery is available before checking MutationObserver
+
 1.4.1 - 2025-12-15
 ------------------
 

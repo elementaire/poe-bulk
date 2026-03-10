@@ -17,11 +17,6 @@ window.BULK = {
     start: function() {
         const me = BULK;
 
-        if (!MutationObserver) {
-            me._notify('error', 'POE Bulk: No MutationObserver.');
-            return;
-        }
-
         if (!me._jQuery) {
             const jQuery = $;
 
@@ -31,6 +26,11 @@ window.BULK = {
             }
 
             me._jQuery = jQuery;
+        }
+
+        if (!MutationObserver) {
+            me._notify('error', 'POE Bulk: No MutationObserver.');
+            return;
         }
 
         const jQuery = me._jQuery;
