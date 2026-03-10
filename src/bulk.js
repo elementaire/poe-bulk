@@ -114,7 +114,7 @@ window.BULK = {
 
         return jQuery.extend({}, jqXhr, jqXhr.pipe(me._onAjax));
     },
-    _buildWhisper: function (item) {
+    _buildWhisper: function(item) {
         const whisper = item.whisper;
         const stock = item.stock;
         const inAmount = item.inAmount;
@@ -153,7 +153,7 @@ window.BULK = {
 
         return whisper;
     },
-    _garbage: function () {
+    _garbage: function() {
         const me = BULK;
         const jQuery = me._jQuery;
         const idToRemove = [];
@@ -311,14 +311,14 @@ window.BULK = {
                         $node.after($div);
 
                         const $textarea = $div.find('textarea');
-                        const callback = function () {
+                        const callback = function() {
                             jQuery(this).select();
                         };
 
                         $textarea
                             .focus(callback)
                             .click(callback)
-                            .on('copy', function () {
+                            .on('copy', function() {
                                 jQuery(this).attr('style', 'background-color:rgb(9,9,9);border-bottom:1px solid #4dc64d;');
                             })
                         ;
