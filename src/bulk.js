@@ -3,16 +3,25 @@
 window.BULK && BULK.stop();
 
 window.BULK = {
+    _control: null,
+    _controlPaused: null,
+    _controlRunning: null,
+    _controlSendingForce: null,
     _controls: null,
-    _itemById: [],
+    _item: null,
+    _itemById: {},
+    _itemByAccountName: {},
     _jQuery: null,
-    _jQueryAjax: null,
+    _loopIntervalId: null,
+    _loopLastCleaned: null,
+    _quantityByAccountName: {},
     _mutationObserver: null,
     _notification: null,
     _TEMPLATES: {
-        NOTIFICATION: '<div class="toast-container toast-bottom-center"><div class="toast toast-STATE" style="display: block;"><div class="toast-title"></div> <div class="toast-message">MESSAGE</div></div></div>',
-        TEXTAREA: '<div class="row" data-bulk-id="ID"><div style="margin:0 auto;width:50%;padding:5px;font-family:FontinSmallcaps,serif;"><textarea class="form-control text-center" rows="1" readonly>WHISPER</textarea></div></div>',
-        CONTROLS: '<div class="filter-group" id="bulk-controls"><div class="filter-group-header"><div class="filter"><span class="input-group-btn" style="visibility:hidden;"><button class="btn toggle-btn"></button></span><span class="filter-body"><span class="filter-title filter-title-clickable"><span>POE Bulk</span></span></span></div></div><div class="filter-group-body"><div class="filter filter-property"><span class="filter-body"><div class="filter-title">Quantity</div><span class="sep"></span><input type="number" placeholder="min" maxlength="4" pattern="[0-9]*" min="1" inputmode="numeric" step="any" class="form-control minmax" id="bulk-controls-quantity-min"><span class="sep"></span><input type="number" placeholder="max" maxlength="4" pattern="[0-9]*" min="1" inputmode="numeric" step="any" class="form-control minmax" id="bulk-controls-quantity-max"></span></div><div class="filter filter-property"><span class="filter-body"><div class="filter-title">Buyout Bulk Price</div><span class="sep"></span><input type="number" placeholder="max" maxlength="4" pattern="[0-9.,]*" min="0" inputmode="numeric" step="any" class="form-control minmax" id="bulk-controls-price-max"></span></div><div class="filter filter-property full-span"><span class="filter-body"><div class="filter-title">Automatic sending of whisper or trading</div><span class="sep"></span><label style="display:flex;justify-content:center;align-items: center;background:#1e2124;height:30px;width:30px;float:left;margin:0;cursor:pointer;"><input type="checkbox" style="display:block;border:2px solid #634928;background:#000000;" id="bulk-controls-sending"></label></span></div><div class="filter filter-property full-span"><span class="filter-body"><div class="filter-title">Force trading when the item is in demand</div><span class="sep"></span><label style="display:flex;justify-content:center;align-items: center;background:#1e2124;height:30px;width:30px;float:left;margin:0;cursor:pointer;"><input type="checkbox" style="display:block;border:2px solid #634928;background:#000000;" id="bulk-controls-sending-force"></label></span></div></div></div>'
+        CONTROL: '<div id="bulk-control-running"><button title="Click to pause" type="button" style="position:fixed;right:88px;bottom:20px;width:48px;height:48px;display:flex;align-items:center;z-index:500;background-color:#0f304d;border:1px solid #4c4c7d;color:#fff;"><svg fill="white" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="4" cy="12" r="3" opacity="1"><animate id="spinner_qYjJ" begin="0;spinner_t4KZ.end-0.25s" attributeName="opacity" dur="0.75s" values="1;.2" fill="freeze"/></circle><circle cx="12" cy="12" r="3" opacity=".4"><animate begin="spinner_qYjJ.begin+0.15s" attributeName="opacity" dur="0.75s" values="1;.2" fill="freeze"/></circle><circle cx="20" cy="12" r="3" opacity=".3"><animate id="spinner_t4KZ" begin="spinner_qYjJ.begin+0.3s" attributeName="opacity" dur="0.75s" values="1;.2" fill="freeze"/></circle></svg></button></div><div id="bulk-control-paused"><button title="Click to resume" type="button" style="position:fixed;right:88px;bottom:20px;width:48px;height:48px;display:flex;align-items:center;z-index:500;background-color:#0f304d;border:1px solid #4c4c7d;color:#fff;"><svg fill="white" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="4" cy="12" r="3" opacity="1"></circle><circle cx="12" cy="12" r="3" opacity=".4"></circle><circle cx="20" cy="12" r="3" opacity=".3"></circle></svg></button></div>',
+        CONTROLS: '<div class="filter-group" id="bulk-controls"><div class="filter-group-header"><div class="filter"><span class="input-group-btn" style="visibility:hidden;"><button class="btn toggle-btn"></button></span><span class="filter-body"><span class="filter-title filter-title-clickable"><span>POE Bulk</span></span></span></div></div><div class="filter-group-body">' +
+            '<div class="filter filter-property full-span"><span class="filter-body"><div class="filter-title">Force trading when the item is in demand</div><span class="sep"></span><label style="display:flex;justify-content:center;align-items: center;background:#1e2124;height:30px;width:30px;float:left;margin:0;cursor:pointer;"><input type="checkbox" style="display:block;border:2px solid #634928;background:#000000;" id="bulk-controls-sending-force" checked="checked"></label></span></div></div></div>',
+        NOTIFICATION: '<div class="toast-container toast-bottom-center"><div class="toast toast-STATE" style="display:block;"><div class="toast-title"></div> <div class="toast-message">MESSAGE</div></div></div>',
     },
     start: function() {
         const me = BULK;
@@ -35,17 +44,6 @@ window.BULK = {
 
         const jQuery = me._jQuery;
 
-        if (!me._jQueryAjax) {
-            const jQueryAjax = jQuery.ajax;
-
-            if (!jQueryAjax) {
-                me._notify('error', 'POE Bulk: No jQuery ajax.');
-                return;
-            }
-
-            me._jQueryAjax = jQueryAjax;
-        }
-
         if (!me._mutationObserver) {
             me._mutationObserver = new MutationObserver(me._onMutation);
         }
@@ -55,6 +53,31 @@ window.BULK = {
         if (!$results.length) {
             me._notify('error', 'POE Bulk: No result container.');
             return;
+        }
+
+        if (!me._control) {
+            const $trade = jQuery('#trade');
+
+            if (!$trade.length) {
+                me._notify('error', 'POE Bulk: No trade container.');
+                return;
+            }
+
+            me._control = jQuery(me._TEMPLATES.CONTROL);
+            $trade.append(me._control);
+
+            me._controlRunning = jQuery('#bulk-control-running');
+            me._controlPaused = jQuery('#bulk-control-paused');
+
+            me._controlRunning.find('button').click(function () {
+                me._controlStart('paused');
+            });
+
+            me._controlPaused.find('button').click(function () {
+                me._controlStop();
+            });
+
+            me._controlStop();
         }
 
         if (!me._controls) {
@@ -67,28 +90,40 @@ window.BULK = {
 
             me._controls = jQuery(me._TEMPLATES.CONTROLS);
             $filtersContainer.append(me._controls);
+
+            me._controlSendingForce = jQuery('#bulk-controls-sending-force');
+        }
+
+        jQuery(document).on('ajaxComplete', me._onAjax);
+
+        if (!me._loopIntervalId) {
+            me._loopIntervalId = setInterval(me._loop, 400);
         }
 
         me._mutationObserver.disconnect();
         me._mutationObserver.observe($results.get(0), { attributeFilter: ['class'], childList: true, subtree: true });
-        jQuery.ajax = me._ajax;
 
         me._notify('success', 'POE Bulk has started.');
     },
     stop: function() {
         const me = BULK;
+        const control = me._control;
         const controls = me._controls;
         const jQuery = me._jQuery;
-        const jQueryAjax = me._jQueryAjax;
+        const loopIntervalId = me._loopIntervalId;
         const mutationObserver = me._mutationObserver;
         const notification = me._notification;
+
+        if (control) {
+            control.remove();
+        }
 
         if (controls) {
             controls.remove();
         }
 
-        if (jQuery && jQueryAjax) {
-            jQuery.ajax = jQueryAjax;
+        if (loopIntervalId) {
+            clearInterval(loopIntervalId);
         }
 
         if (mutationObserver) {
@@ -99,88 +134,67 @@ window.BULK = {
             notification.remove();
         }
 
+        jQuery(document).off('ajaxComplete', me._onAjax);
+
+        me._control = null;
+        me._controlPaused = null;
+        me._controlRunning = null;
+        me._controlSendingForce = null;
         me._controls = null;
-        me._itemById = [];
+        me._item = null;
+        me._loopIntervalId = null;
+        me._loopLastCleaned = null;
+        me._itemById = {};
+        me._itemByAccountName = {};
         me._jQuery = null;
-        me._jQueryAjax = null;
+        me._quantityByAccountName = {};
         me._mutationObserver = null;
         me._notification = null;
     },
-    _ajax: function(url, options) {
+    _controlStart: function(id) {
         const me = BULK;
-        const jQuery = me._jQuery;
-        const jQueryAjax = me._jQueryAjax;
-        const jqXhr = jQueryAjax(url, options);
 
-        return jQuery.extend({}, jqXhr, jqXhr.pipe(me._onAjax));
+        me._controlRunning.toggle(false);
+        me._controlPaused.toggle(true);
+        me._item = id;
     },
-    _buildWhisper: function(item) {
-        const whisper = item.whisper;
-        const stock = item.stock;
-        const inAmount = item.inAmount;
-        const outAmount = item.outAmount;
-        const outCurrency = item.outCurrency;
-
-        if (inAmount && outAmount && outCurrency) {
-            const quantityMax = parseInt($('#bulk-controls-quantity-max').val().replace(',','.'));
-            const maxPrice = parseFloat($('#bulk-controls-price-max').val().replace(',','.'));
-            const oneItemPrice = outAmount / inAmount;
-            const maxPriceStock = isNaN(maxPrice) ? null : Math.floor(maxPrice / oneItemPrice);
-            const stockToBuy = Math.min(...[stock, quantityMax, maxPriceStock].filter((number) => null !== number && !isNaN(number)));
-            const price = stockToBuy * oneItemPrice;
-            const priceToBuy = 'divine' === outCurrency ? Math.ceil(price * 100) / 100 : Math.ceil(price);
-
-            if (/\{0}/.test(whisper)) {
-                return whisper.replace('{0}', stockToBuy).replace('{1}', priceToBuy);
-            }
-
-            if (1 < stock) {
-                let label = item.typeLine;
-                const lastCharacterName = item.lastCharacterName;
-                const league = item.league;
-
-                if (label && lastCharacterName && league) {
-                    const name = item.name;
-
-                    if (name) {
-                        label = name + ' ' + label;
-                    }
-
-                    return '@' + lastCharacterName + ' Hi, I\'d like to buy your ' + stockToBuy + ' ' + label + ' for my ' + priceToBuy + ' ' + outCurrency + ' in ' + league + '.';
-                }
-            }
-        }
-
-        return whisper;
-    },
-    _garbage: function() {
+    _controlStop: function() {
         const me = BULK;
-        const jQuery = me._jQuery;
-        const idToRemove = [];
-        let shouldGarbage = false;
 
-        for (const id in me._itemById) {
-            if (me._itemById.hasOwnProperty(id)) {
-                const item = me._itemById[id];
+        me._controlRunning.toggle(true);
+        me._controlPaused.toggle(false);
+        me._item = null;
+    },
+    _loop: function () {
+        const me = BULK;
+        const item = me._item;
 
-                if (item.mustBeGarbage) {
-                    jQuery('.gone[data-id="' + id + '"]').next('[data-bulk-id="' + id + '"]').remove();
+        if ('paused' !== item && 'rate-limited' !== item && null !== item) {
+            const $rows = me._jQuery('.row[data-id="' + item + '"]');
 
-                    if (item.couldBeGarbage) {
-                        idToRemove.push(id);
-                    } else {
-                        shouldGarbage = true;
-                    }
-                }
+            if (!$rows.length || $rows.is('.gone')) {
+                me._controlStop();
+            } else {
+                $rows.find('button.refresh:not(.refreshing)').first().trigger('click');
             }
         }
 
-        for (const id of idToRemove) {
-            delete me._itemById[id];
+        if (null === me._item) {
+            const $candidateTrading = me._jQuery('.results .row[data-id]:not(.gone) .direct-btn:not(.expired.disabled)').first();
+
+            if ($candidateTrading.length) {
+                me._controlStart($candidateTrading.closest('[data-id]').data('id'));
+                $candidateTrading.trigger('click');
+            }
         }
 
-        if (shouldGarbage) {
-            window.setTimeout(me._garbage, 350);
+        if (null === me._item && (null === me._loopLastCleaned || 5000 < Date.now() - me._loopLastCleaned) && !me._jQuery('.results .row[data-id]:not(.gone) .refresh.refreshing').length) {
+            const $candidateCleaning = me._jQuery('.results .row[data-id]:not(.gone) .refresh:not(.refreshing)').first();
+
+            if ($candidateCleaning.length) {
+                me._loopLastCleaned = Date.now();
+                $candidateCleaning.trigger('click');
+            }
         }
     },
     _notify: function(state, message) {
@@ -206,69 +220,108 @@ window.BULK = {
             }
         }, 2500);
     },
-    _onAjax: function(data) {
+    _onAjax: function(event, xhr, settings ) {
+        const me = BULK;
+
+        if (200 === xhr.status && settings.url.startsWith('/api/trade/fetch/')) {
+            me._onAjaxDone(xhr.responseJSON);
+        } else if (429 === xhr.status) {
+            me._controlStart('rate-limited');
+        }
+    },
+    _onAjaxDone: function(data) {
         if (data && data.result) {
             const me = BULK;
-            const jQuery = me._jQuery;
 
             for (const result of data.result) {
-                const id = result.id || null;
+                if (null !== result && typeof result === "object" && !Array.isArray(result)) {
+                    const id = result.id || null;
 
-                if (id) {
-                    const gone = result.gone || false;
-                    const listingJSON = result.listing || {};
-                    const hideout = listingJSON.hideout_token || null;
-                    const whisper = listingJSON.whisper || null;
-                    const $bulks = jQuery('[data-bulk-id="' + id + '"]');
+                    if (id) {
+                        const gone = result.gone || false;
+                        const listingJSON = result.listing || {};
+                        const hideout = listingJSON.hideout_token || null;
 
-                    if (gone) {
-                        $bulks.remove();
-                    } else if (hideout) {
-                        me._itemById[id] = {
-                            id,
-                            gone,
-                            hideout: true,
-                            mustBeGarbage: 0 < $bulks.length,
-                            couldBeGarbage: false
-                        };
-
-                        if ($bulks.length) {
-                            window.setTimeout(me._garbage, 350);
+                        if (gone || !hideout) {
+                            me._itemRemove(id);
+                            continue;
                         }
-                    } else if (whisper) {
-                        const itemJSON = result.item || {};
+
                         const accountJSON = listingJSON.account || {};
+                        const itemJSON = result.item || {};
                         const priceJSON = listingJSON.price || {};
                         const priceItemJSON = priceJSON.item || {};
 
-                        me._itemById[id] = {
+                        me._itemAdd({
                             id,
-                            gone,
-                            hideout: false,
-                            inAmount: priceItemJSON.amount || 1,
-                            inCurrency: priceItemJSON.currency || null,
-                            lastCharacterName: accountJSON.lastCharacterName || null,
+                            accountName: accountJSON.name || null,
+                            fee: listingJSON.fee || 0,
                             league: itemJSON.league || null,
-                            name: itemJSON.name || null,
-                            outAmount: priceJSON.amount || null,
-                            outCurrency: priceJSON.currency || null,
                             stock: priceItemJSON.stock || itemJSON.stackSize || 1,
-                            typeLine: itemJSON.typeLine || null,
-                            whisper,
-                            mustBeGarbage: 0 < $bulks.length,
-                            couldBeGarbage: false
-                        };
-
-                        if ($bulks.length) {
-                            $bulks.find('textarea').val(me._buildWhisper(me._itemById[id])).attr('style', '');
-                            window.setTimeout(me._garbage, 350);
-                        }
+                            timestamp: Date.now()
+                        });
                     }
                 }
             }
         }
+    },
+    _isEmpty: function(object) {
+        for (const _ in object) {
+            return false;
+        }
 
-        return data;
+        return true;
+    },
+    _itemAdd: function(item) {
+        const me = BULK;
+
+        me._itemById[item.id] = item;
+
+        if (!me._itemByAccountName[item.accountName]) {
+            me._itemByAccountName[item.accountName] = {};
+        }
+
+        me._itemByAccountName[item.accountName][item.id] = null;
+
+        if (me._quantityByAccountName[item.accountName]) {
+            me._quantityByAccountName[item.accountName].fee += item.fee;
+            me._quantityByAccountName[item.accountName].stock += item.stock;
+        } else {
+            me._quantityByAccountName[item.accountName] = {
+                fee: item.fee,
+                stock: item.stock,
+            };
+        }
+    },
+    _itemRemove: function(id) {
+        const me = BULK;
+
+        if (me._item === id) {
+            me._controlStop();
+        }
+
+        const item = me._itemById[id];
+
+        if (item) {
+            if (me._quantityByAccountName[item.accountName]) {
+                me._quantityByAccountName[item.accountName].fee -= item.fee;
+                me._quantityByAccountName[item.accountName].stock -= item.stock;
+
+                if (0 >= me._quantityByAccountName[item.accountName].stock) {
+                    delete me._quantityByAccountName[item.accountName];
+                }
+            }
+
+            if (me._itemByAccountName[item.accountName]) {
+                delete me._itemByAccountName[item.accountName][id];
+
+                if (me._isEmpty(me._itemByAccountName[item.accountName])) {
+                    delete me._itemByAccountName[item.accountName];
+                }
+            }
+
+            delete me._itemById[id];
+        }
     },
     _onMutation: function(mutationRecords) {
         mutationRecords.forEach(BULK._onMutationRecord);
@@ -284,68 +337,46 @@ window.BULK = {
     },
     _onMutationRecordAdded: function(node) {
         const me = BULK;
-        const jQuery = me._jQuery;
-        const $node = jQuery(node);
+        const $node = me._jQuery(node);
 
         if ($node.is('[data-id]')) {
-            const id = $node.attr('data-id');
+            const id = $node.data('id');
+
+            if (null === me._item) {
+                me._controlStart(id);
+                $node.find('.direct-btn:not(.disabled)').trigger('click');
+                return;
+            }
+
             const item = me._itemById[id];
 
             if (item) {
-                if (item.hideout) {
-                    if (jQuery('#bulk-controls-sending').is(':checked')) {
-                        $node.find('.direct-btn:not(.disabled)').trigger('click');
-                    }
-                } else {
-                    const quantityMin = parseInt($('#bulk-controls-quantity-min').val().replace(',', '.'));
-                    const quantityMax = parseInt($('#bulk-controls-quantity-max').val().replace(',', '.'));
-                    const maxPrice = parseFloat($('#bulk-controls-price-max').val().replace(',', '.'));
-                    const maxPriceStock = isNaN(maxPrice) ? null : Math.floor(maxPrice / (item.outAmount / item.inAmount));
-
-                    if ((!isNaN(quantityMin) && item.stock < quantityMin) || (!isNaN(quantityMax) && quantityMax <= 0) || (null !== maxPriceStock && maxPriceStock <= 0)) {
-                        $node.remove();
-                    } else if (!item.gone) {
-                        const whisper = me._buildWhisper(item);
-
-                        const $div = jQuery(me._TEMPLATES.TEXTAREA.replace('ID', id).replace('WHISPER', whisper));
-                        $node.after($div);
-
-                        const $textarea = $div.find('textarea');
-                        const callback = function() {
-                            jQuery(this).select();
-                        };
-
-                        $textarea
-                            .focus(callback)
-                            .click(callback)
-                            .on('copy', function() {
-                                jQuery(this).attr('style', 'background-color:rgb(9,9,9);border-bottom:1px solid #4dc64d;');
-                            })
-                        ;
-
-                        $textarea.select();
-
-                        if (jQuery('#bulk-controls-sending').is(':checked')) {
-                            $node.find('.direct-btn:not(.disabled)').trigger('click');
-                        }
-                    }
-                }
-
-                if (item.mustBeGarbage) {
-                    item.couldBeGarbage = true;
-                    me._garbage();
-                } else {
-                    delete me._itemById[id];
-                }
+                // TODO Is it better (cheaper, with a larger stock, etc.) to switch to it?
             }
         }
     },
     _onMutationRecordAttributeEdited: function(mutationRecord) {
-        const jQuery = BULK._jQuery;
-        const $target = jQuery(mutationRecord.target);
+        const me = BULK;
+        const $target = me._jQuery(mutationRecord.target);
 
-        if ($target.is('.direct-btn.expired:not(.disabled)') && jQuery('#bulk-controls-sending').is(':checked') && jQuery('#bulk-controls-sending-force').is(':checked')) {
-            $target.trigger('click');
+        if ($target.is('.row.gone')) {
+            me._itemRemove($target.data('id'));
+            return;
+        }
+
+        if (!me._controlSendingForce.is(':checked')) {
+            return;
+        }
+
+        if ($target.is('.direct-btn.expired:not(.disabled)')) {
+            const $row = $target.closest('[data-id]');
+            const id = $row.data('id');
+
+            if ($row.is('.gone')) {
+                me._itemRemove(id);
+            } else if (id === me._item) {
+                $target.trigger('click');
+            }
         }
     }
 };

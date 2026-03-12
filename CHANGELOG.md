@@ -1,6 +1,12 @@
 POE Bulk CHANGELOG
 ==================
 
+1.5.0 - 2026-03-12
+------------------
+
+- Feat: "Travel to Hideout" is now the only supported feature
+- Remove: drop the "Automatic sending of whisper" feature
+
 1.4.2 - 2026-03-10
 ------------------
 
