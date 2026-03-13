@@ -14,6 +14,7 @@ window.BULK = {
     _jQuery: null,
     _loopIntervalId: null,
     _loopLastCleaned: null,
+    _loopLastRefreshing: null,
     _quantityByAccountName: {},
     _mutationObserver: null,
     _notification: null,
@@ -144,6 +145,7 @@ window.BULK = {
         me._item = null;
         me._loopIntervalId = null;
         me._loopLastCleaned = null;
+        me._loopLastRefreshing = null;
         me._itemById = {};
         me._itemByAccountName = {};
         me._jQuery = null;
@@ -169,12 +171,13 @@ window.BULK = {
         const me = BULK;
         const item = me._item;
 
-        if ('paused' !== item && 'rate-limited' !== item && null !== item) {
+        if ('paused' !== item && 'rate-limited' !== item && null !== item && (null === me._loopLastRefreshing || 5000 < Date.now() - me._loopLastRefreshing)) {
             const $rows = me._jQuery('.row[data-id="' + item + '"]');
 
             if (!$rows.length || $rows.is('.gone')) {
                 me._controlStop();
             } else {
+                me._loopLastRefreshing = Date.now();
                 $rows.find('button.refresh:not(.refreshing)').first().trigger('click');
             }
         }
