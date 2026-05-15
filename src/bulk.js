@@ -157,7 +157,9 @@ window.BULK = {
         const me = BULK;
 
         me._controlRunning.toggle(false);
-        me._controlPaused.toggle(true);
+        me._controlPaused.toggle(true)
+        me._controlPaused.find('button').css('border-color', 'rate-limited' === id ? 'orange' : '#4c4c7d');
+
         me._item = id;
     },
     _controlStop: function() {

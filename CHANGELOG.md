@@ -1,6 +1,11 @@
 POE Bulk CHANGELOG
 ==================
 
+1.5.1 - 2026-05-15
+------------------
+
+- Feat: display an orange border when BULK becomes rate-limited
+
 1.5.0 - 2026-03-12
 ------------------
 
