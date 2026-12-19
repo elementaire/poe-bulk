@@ -24,18 +24,22 @@ window.BULK = {
             '<div class="filter filter-property full-span"><span class="filter-body"><div class="filter-title">Force trading when the item is in demand</div><span class="sep"></span><label style="display:flex;justify-content:center;align-items: center;background:#1e2124;height:30px;width:30px;float:left;margin:0;cursor:pointer;"><input type="checkbox" style="display:block;border:2px solid #634928;background:#000000;" id="bulk-controls-sending-force" checked="checked"></label></span></div></div></div>',
         NOTIFICATION: '<div class="toast-container toast-bottom-center"><div class="toast toast-STATE" style="display:block;"><div class="toast-title"></div> <div class="toast-message">MESSAGE</div></div></div>',
     },
-    start: function() {
+    start: async function() {
         const me = BULK;
 
         if (!me._jQuery) {
-            const jQuery = $;
+            await new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = 'https://code.jquery.com/jquery-4.1.0.slim.min.js';
 
-            if (!jQuery) {
-                console.error('POE Bulk: No jQuery.');
-                return;
-            }
+                script.onload = () => {
+                    me._jQuery = window.jQuery.noConflict(true);
+                    resolve();
+                };
 
-            me._jQuery = jQuery;
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
         }
 
         if (!MutationObserver) {
